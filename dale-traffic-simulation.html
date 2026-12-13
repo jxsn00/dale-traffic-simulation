@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dale Street Traffic Simulation — I-94 to Grand Ave, 25 mph vs 30 mph</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1a1a; background: #f4f4f2; line-height: 1.45; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px 14px 40px; }
+  h1 { font-size: 22px; margin: 8px 0 4px; }
+  h2 { font-size: 17px; margin: 22px 0 8px; }
+  h3 { font-size: 15px; margin: 18px 0 6px; }
+  p { margin: 6px 0; }
+  .sub { color: #555; font-size: 14px; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin-top: 14px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 4px; }
+  button { font: inherit; font-size: 15px; padding: 9px 16px; border-radius: 8px; border: 1px solid #888; background: #fff; cursor: pointer; }
+  button.primary { background: #14532d; color: #fff; border-color: #14532d; font-weight: 600; }
+  button.active { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+  .speed-label { font-size: 14px; color: #555; margin-left: 6px; }
+  .track { position: relative; height: 30px; margin: 18px 0 4px; }
+  .track-line { position: absolute; left: 0; right: 0; top: 13px; height: 4px; background: #c9c9c9; border-radius: 2px; }
+  .marker { position: absolute; top: 0; transform: translateX(-50%); text-align: center; font-size: 11px; color: #444; white-space: nowrap; }
+  .marker .tick { display: block; width: 2px; height: 12px; background: #666; margin: 2px auto 0; }
+  .marker.signal .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #666; vertical-align: middle; margin-right: 2px; }
+  .marker.stop .oct { display: inline-block; width: 12px; height: 12px; background: #c00; color: #fff; font-size: 8px; line-height: 12px; text-align: center; border-radius: 2px; vertical-align: middle; margin-right: 2px; }
+  .lane { position: relative; height: 30px; margin: 6px 0; background: #eef1f4; border-radius: 6px; }
+  .lane .car { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 700; line-height: 22px; text-align: center; }
+  .lane .car.c25 { background: #1d4ed8; }
+  .lane .car.c30 { background: #c2410c; }
+  .lane .flag { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 11px; color: #666; padding-right: 4px; }
+  .lane-label { font-size: 13px; font-weight: 600; margin: 10px 0 0; }
+  .readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .readout { border: 1px solid #ddd; border-radius: 8px; padding: 8px 10px; font-size: 14px; background: #fafafa; }
+  .readout b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .readout .r25 { color: #1d4ed8; }
+  .readout .r30 { color: #c2410c; }
+  .result-line { font-size: 15px; font-weight: 600; margin-top: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td, th { border-bottom: 1px solid #e3e3e3; padding: 5px 6px; text-align: left; }
+  th { font-size: 13px; color: #555; }
+  td.num, th.num { text-align: right; }
+  .assumptions { font-size: 14px; background: #fff8e1; border: 1px solid #e6cf7a; border-radius: 10px; padding: 12px 14px; margin-top: 14px; }
+  .assumptions li { margin: 4px 0; }
+  .note { font-size: 13px; color: #666; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Dale Street Traffic Simulation — I-94 to Grand Ave, 25 mph vs 30 mph</h1>
+  <p class="sub">Dale Street, Saint Paul — from the I-94 interchange to Grand Avenue: 0.93 miles (1,492 m), 13 intersections. Two cars drive the route, one cruising at 25 mph and one at 30 mph.</p>
+
+  <div class="controls">
+    <button id="runBtn" class="primary">Run again</button>
+    <span class="speed-label">Animation speed:</span>
+    <button class="speedBtn" data-speed="1">1&times;</button>
+    <button class="speedBtn" data-speed="2">2&times;</button>
+    <button class="speedBtn active" data-speed="4">4&times;</button>
+  </div>
+  <p class="note">Each run reshuffles the traffic-light timing. "Run again" starts a new run with new random light offsets.</p>
+
+  <div class="card">
+    <h2>Section A — Traffic lights</h2>
+    <p class="sub">Signals at Marshall Ave, Selby Ave, and Summit Ave. Grand Ave's signal is at the finish line and does not delay arrival.</p>
+    <div id="trackA"></div>
+    <div id="lanesA"></div>
+    <div class="readouts" id="readoutsA"></div>
+    <p class="result-line" id="resultA">Run in progress&hellip;</p>
+  </div>
+
+  <div class="card">
+    <h2>Section B — 4-way stops</h2>
+    <p class="sub">Full stops at Marshall Ave and Selby Ave, plus a traffic light at Summit Ave. Grand Ave's signal is at the finish line.</p>
+    <div id="trackB"></div>
+    <div id="lanesB"></div>
+    <div class="readouts" id="readoutsB"></div>
+    <p class="result-line" id="resultB">Run in progress&hellip;</p>
+  </div>
+
+  <div class="card">
+    <h2>Modeled results — 30 random light phasings (Dec 9, 2026)</h2>
+    <h3>Free-flow (no red lights, no stops)</h3>
+    <p>25 mph: about 133 s (2:13) &nbsp;·&nbsp; 30 mph: about 110 s (1:50) &nbsp;·&nbsp; Gap: about 22 s</p>
+    <h3>Section A — traffic lights</h3>
+    <p>Gap between the 25 mph and 30 mph cars across 30 random light timings: min 2 s, median 14 s, mean 24 s, max 65 s.</p>
+    <h3>Section B — 4-way stops at Marshall and Selby, light at Summit</h3>
+    <p>25 mph: 147–176 s (2:27–2:56) &nbsp;·&nbsp; 30 mph: 127–157 s (2:07–2:37) &nbsp;·&nbsp; Gap: min 1 s, median 20 s, mean 20 s, max 49 s.</p>
+    <p class="note">These are modeled results from the simulation run on Dec 9, 2026, over 30 random light phasings. The animation above runs one phasing at a time; each "Run again" uses a new random phasing, so its times will differ from these summary figures.</p>
+  </div>
+
+  <div class="card">
+    <h2>Route — all 13 intersections</h2>
+    <table>
+      <tr><th>Intersection</th><th class="num">Distance from I-94</th><th>Control</th></tr>
+      <tr><td>I-94 (start)</td><td class="num">0 m</td><td>Start (approximate)</td></tr>
+      <tr><td>St. Anthony Ave</td><td class="num">120 m</td><td>—</td></tr>
+      <tr><td>Concordia Ave</td><td class="num">213 m</td><td>—</td></tr>
+      <tr><td>Iglehart Ave</td><td class="num">422 m</td><td>—</td></tr>
+      <tr><td>Marshall Ave</td><td class="num">522 m</td><td>Signal (A) / 4-way stop (B)</td></tr>
+      <tr><td>Dayton Ave</td><td class="num">644 m</td><td>—</td></tr>
+      <tr><td>Selby Ave</td><td class="num">738 m</td><td>Signal (A) / 4-way stop (B)</td></tr>
+      <tr><td>Hague Ave</td><td class="num">827 m</td><td>—</td></tr>
+      <tr><td>Laurel Ave</td><td class="num">920 m</td><td>—</td></tr>
+      <tr><td>Ashland Ave</td><td class="num">1,020 m</td><td>—</td></tr>
+      <tr><td>Portland Ave</td><td class="num">1,220 m</td><td>—</td></tr>
+      <tr><td>Summit Ave</td><td class="num">1,321 m</td><td>Signal (A and B)</td></tr>
+      <tr><td>Grand Ave (finish)</td><td class="num">1,492 m</td><td>Signal at finish line</td></tr>
+    </table>
+  </div>
+
+  <div class="assumptions">
+    <h2 style="margin-top:0">Assumptions</h2>
+    <ul>
+      <li>Signal timing is a placeholder — 60-second cycle with 30 seconds green — until Ramsey County provides the real timing plans.</li>
+      <li>The I-94 start point is approximate (about 120 m north of St. Anthony Ave); the map would not pin the freeway centerline.</li>
+      <li>The Summit Ave light timing in Section B is carried over from Section A as a placeholder, not a specified timing.</li>
+      <li>4-way stops assume a 2-second dwell with no cross-traffic wait.</li>
+      <li>Physics: acceleration 2.5 m/s&sup2;, deceleration 4.0 m/s&sup2;. Cars start the route at cruising speed.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var MPH = 0.44704;            // metres per second per mph
+  var V25 = 25 * MPH;           // 11.176 m/s
+  var V30 = 30 * MPH;           // 13.411 m/s
+  var ACCEL = 2.5, DECEL = 4.0;
+  var ROUTE = 1492;             // metres
+  var CYCLE = 60, GREEN = 30;   // signal timing, seconds
+
+  // Controls per section. Section B's Summit light shares Section A's offset.
+  var controlsA = [
+    { d: 522,  kind: "signal", name: "Marshall", key: "Marshall" },
+    { d: 738,  kind: "signal", name: "Selby",    key: "Selby" },
+    { d: 1321, kind: "signal", name: "Summit",   key: "Summit" }
+  ];
+  var controlsB = [
+    { d: 522,  kind: "stop",   name: "Marshall" },
+    { d: 738,  kind: "stop",   name: "Selby" },
+    { d: 1321, kind: "signal", name: "Summit",   key: "Summit" }
+  ];
+  var allIntersections = [
+    { d: 0,    name: "I-94" }, { d: 120,  name: "St. Anthony" },
+    { d: 213,  name: "Concordia" }, { d: 422,  name: "Iglehart" },
+    { d: 522,  name: "Marshall" }, { d: 644,  name: "Dayton" },
+    { d: 738,  name: "Selby" }, { d: 827,  name: "Hague" },
+    { d: 920,  name: "Laurel" }, { d: 1020, name: "Ashland" },
+    { d: 1220, name: "Portland" }, { d: 1321, name: "Summit" },
+    { d: 1492, name: "Grand" }
+  ];
+
+  function makeCar(vCruise, controls) {
+    return { x: 0, v: vCruise, cruise: vCruise, controls: controls, next: 0,
+             wait: null, finished: false, finishTime: null, status: "Cruising" };
+  }
+
+  function lightIsGreen(t, offset) {
+    return ((t + offset) % CYCLE) < GREEN;
+  }
+  function greenRemaining(t, offset) {
+    return GREEN - ((t + offset) % CYCLE);
+  }
+
+  // Bring one car to a stop exactly at control line ctrl.d.
+  function brakeToStop(car, ctrl, dt) {
+    var dist = ctrl.d - car.x;
+    if (dist <= 0.05 || car.v <= 0.05) {
+      car.x = ctrl.d; car.v = 0;
+      car.wait = { kind: ctrl.kind, dwell: 2 };
+      car.status = ctrl.kind === "stop" ? "Stopped at stop sign" : "Stopped at red light";
+      car.next++;
+      return true;
+    }
+    var a = Math.min(DECEL, (car.v * car.v) / (2 * dist));
+    car.v = Math.max(0, car.v - a * dt);
+    car.x += car.v * dt;
+    if (car.v === 0) {
+      car.x = ctrl.d;
+      car.wait = { kind: ctrl.kind, dwell: 2 };
+      car.status = ctrl.kind === "stop" ? "Stopped at stop sign" : "Stopped at red light";
+      car.next++;
+      return true;
+    }
+    return false;
+  }
+
+  function stepCar(car, dt, t, offsets) {
+    if (car.finished) return;
+    // Waiting at a signal or stop sign.
+    if (car.wait) {
+      if (car.wait.kind === "signal") {
+        var ctrl = car.controls[car.next - 1];
+        if (ctrl && lightIsGreen(t, offsets[ctrl.key])) {
+          car.wait = null;
+          car.status = "Cruising";
+        } else { car.v = 0; return; }
+      } else {
+        car.wait.dwell -= dt;
+        if (car.wait.dwell <= 0) { car.wait = null; car.status = "Cruising"; }
+        else { car.v = 0; return; }
+      }
+    }
+    var ctrl = car.controls[car.next];
+    if (!ctrl) {
+      // No more controls: cruise to the finish.
+      car.v = Math.min(car.cruise, car.v + ACCEL * dt);
+      car.x += car.v * dt;
+    } else {
+      var dist = ctrl.d - car.x;
+      if (dist <= 0) { car.next++; return; }
+      var brakingDist = (car.v * car.v) / (2 * DECEL);
+      if (ctrl.kind === "stop") {
+        if (dist <= brakingDist + 0.5) {
+          if (brakeToStop(car, ctrl, dt)) return;
+        } else {
+          car.v = Math.min(car.cruise, car.v + ACCEL * dt);
+          car.x += car.v * dt;
+        }
+      } else { // signal
+        var off = offsets[ctrl.key];
+        if (lightIsGreen(t, off)) {
+          var tta = dist / Math.max(car.v, 0.5);
+          if (tta > greenRemaining(t, off) && dist <= brakingDist + 0.5) {
+            if (brakeToStop(car, ctrl, dt)) return;
+          } else {
+            car.v = Math.min(car.cruise, car.v + ACCEL * dt);
+            car.x += car.v * dt;
+          }
+        } else {
+          if (dist <= brakingDist + 0.5) {
+            if (brakeToStop(car, ctrl, dt)) return;
+          } else {
+            car.v = Math.min(car.cruise, car.v + ACCEL * dt);
+            car.x += car.v * dt;
+          }
+        }
+      }
+    }
+    if (car.x >= ROUTE) {
+      car.x = ROUTE; car.v = 0;
+      car.finished = true; car.finishTime = t; car.status = "Finished";
+    }
+  }
+
+  // ---- DOM construction ----
+  function pct(d) { return (d / ROUTE * 100).toFixed(2) + "%"; }
+
+  function buildTrack(elId, controls, isB) {
+    var el = document.getElementById(elId);
+    var html = '<div class="track"><div class="track-line"></div>';
+    allIntersections.forEach(function (ix) {
+      var c = null;
+      controls.forEach(function (cc) { if (cc.d === ix.d) c = cc; });
+      var label = ix.name;
+      if (ix.d === 0) label = "I-94 start";
+      if (ix.d === ROUTE) label = "Grand — finish";
+      var inner = "";
+      if (c && c.kind === "signal") inner = '<span class="dot" data-key="' + c.key + '"></span>';
+      if (c && c.kind === "stop") inner = '<span class="oct">STOP</span>';
+      html += '<div class="marker' + (c ? " " + c.kind : "") + '" style="left:' + pct(ix.d) + '">' +
+              inner + label + '<span class="tick"></span></div>';
+    });
+    html += "</div>";
+    el.innerHTML = html;
+  }
+
+  function buildLanes(elId, section) {
+    var el = document.getElementById(elId);
+    el.innerHTML =
+      '<div class="lane-label">25 mph car</div>' +
+      '<div class="lane"><div class="car c25" id="car-' + section + '-25">25</div><span class="flag">Grand Ave</span></div>' +
+      '<div class="lane-label">30 mph car</div>' +
+      '<div class="lane"><div class="car c30" id="car-' + section + '-30">30</div><span class="flag">Grand Ave</span></div>';
+  }
+
+  function buildReadouts(elId, section) {
+    var el = document.getElementById(elId);
+    el.innerHTML =
+      '<div class="readout"><b class="r25">25 mph car</b><span id="ro-' + section + '-25">—</span></div>' +
+      '<div class="readout"><b class="r30">30 mph car</b><span id="ro-' + section + '-30">—</span></div>';
+  }
+
+  buildTrack("trackA", controlsA, false);
+  buildTrack("trackB", controlsB, true);
+  buildLanes("lanesA", "A");
+  buildLanes("lanesB", "B");
+  buildReadouts("readoutsA", "A");
+  buildReadouts("readoutsB", "B");
+
+  // ---- Run state ----
+  var offsets = {};
+  var cars = {};
+  var simTime = 0;
+  var speedMul = 4;
+  var rafId = null;
+  var lastNow = 0;
+
+  function fmt(t) {
+    var m = Math.floor(t / 60), s = t - m * 60;
+    return m + ":" + (s < 10 ? "0" : "") + s.toFixed(1);
+  }
+  function fmtFinal(t) {
+    var m = Math.floor(t / 60), s = Math.round(t - m * 60);
+    return m + ":" + (s < 10 ? "0" : "") + s + " (" + Math.round(t) + " s)";
+  }
+
+  function updateDom() {
+    ["A", "B"].forEach(function (sec) {
+      ["25", "30"].forEach(function (which) {
+        var car = cars[sec + which];
+        var carEl = document.getElementById("car-" + sec + "-" + which);
+        if (carEl) carEl.style.left = pct(car.x);
+        var ro = document.getElementById("ro-" + sec + "-" + which);
+        if (ro) {
+          var mph = (car.v / MPH).toFixed(1);
+          var mi = (car.x / 1609.34).toFixed(2);
+          var time = car.finished ? fmtFinal(car.finishTime) : fmt(simTime);
+          ro.textContent = "Speed " + mph + " mph · " + mi + " mi · " + time + " · " + car.status;
+        }
+      });
+    });
+    // Signal dots (Section A and B share Summit offset).
+    document.querySelectorAll(".marker.signal .dot").forEach(function (dot) {
+      var key = dot.getAttribute("data-key");
+      dot.style.background = lightIsGreen(simTime, offsets[key]) ? "#22c55e" : "#ef4444";
+    });
+    // Section results.
+    ["A", "B"].forEach(function (sec) {
+      var c25 = cars[sec + "25"], c30 = cars[sec + "30"];
+      var el = document.getElementById("result" + sec);
+      if (c25.finished && c30.finished) {
+        var gap = Math.abs(c25.finishTime - c30.finishTime);
+        el.textContent = "25 mph: " + fmtFinal(c25.finishTime) + "  ·  30 mph: " + fmtFinal(c30.finishTime) +
+          "  ·  Gap: " + gap.toFixed(1) + " s (30 mph car faster)";
+      } else if (c25.finished || c30.finished) {
+        el.textContent = "One car finished — waiting for the other…";
+      } else {
+        el.textContent = "Run in progress…";
+      }
+    });
+  }
+
+  function tick(now) {
+    if (!lastNow) lastNow = now;
+    var dtReal = Math.min(0.1, (now - lastNow) / 1000);
+    lastNow = now;
+    var simDt = dtReal * speedMul;
+    while (simDt > 0) {
+      var h = Math.min(0.02, simDt);
+      ["A25", "A30", "B25", "B30"].forEach(function (k) { stepCar(cars[k], h, simTime, offsets); });
+      simTime += h;
+      simDt -= h;
+    }
+    updateDom();
+    var allDone = cars.A25.finished && cars.A30.finished && cars.B25.finished && cars.B30.finished;
+    if (!allDone) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = null;
+    }
+  }
+
+  function startRun() {
+    if (rafId) cancelAnimationFrame(rafId);
+    offsets = {
+      Marshall: Math.random() * CYCLE,
+      Selby: Math.random() * CYCLE,
+      Summit: Math.random() * CYCLE
+    };
+    cars = {
+      A25: makeCar(V25, controlsA), A30: makeCar(V30, controlsA),
+      B25: makeCar(V25, controlsB), B30: makeCar(V30, controlsB)
+    };
+    simTime = 0;
+    lastNow = 0;
+    updateDom();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  document.getElementById("runBtn").addEventListener("click", startRun);
+  document.querySelectorAll(".speedBtn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      speedMul = parseFloat(btn.getAttribute("data-speed"));
+      document.querySelectorAll(".speedBtn").forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+    });
+  });
+
+  startRun();
+})();
+</script>
+</body>
+</html>

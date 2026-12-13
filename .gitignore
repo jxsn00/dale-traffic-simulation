@@ -1,0 +1,10 @@
+# Secrets / environment
+.env
+.env.*
+
+# OS / editor files
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/
